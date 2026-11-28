@@ -107,7 +107,20 @@ Abrir [http://localhost:5000](http://localhost:5000) en el navegador y permitir 
 python scripts/demo_webcam.py
 ```
 
-Abre una ventana de OpenCV con las detecciones sobre la imagen de la cámara. Presionar `q` para salir.
+Abre una ventana de OpenCV con las detecciones sobre la imagen de la cámara. Opciones:
+
+```bash
+python scripts/demo_webcam.py --listar      # muestra los índices de las cámaras conectadas
+python scripts/demo_webcam.py --camara 1    # usa otra cámara (por ejemplo, una USB externa)
+python scripts/demo_webcam.py --video ruta.mp4 --salida anotado.mp4   # procesa un video y guarda el resultado
+python scripts/demo_webcam.py --diagnostico # mide aciertos y confusiones entre pasos
+```
+
+**Modo diagnóstico.** Muestra una barra con la confianza de cada paso en cada cuadro (la línea roja es el umbral `CONFIDENCE_THRESHOLD`). Mientras hace un paso frente a la cámara, presione su número (`1`–`6`), o `0` si no está haciendo ningún paso; `p` pausa el registro, por ejemplo al cambiar de paso. Al salir con `q` se imprime una matriz de confusión (filas: paso real; columnas: porcentaje de cuadros predichos como cada paso) y el detalle por cuadro se guarda en `diagnostico/diagnostico_<fecha>.csv` (carpeta excluida del repositorio).
+
+En Windows, las cámaras virtuales (NVIDIA Broadcast, OBS) también tienen índice y pueden verse como una imagen con líneas. Si una cámara aparece pero "no entrega imagen", otra aplicación la está usando (navegador, Teams, Zoom, Logi Tune...): ciérrela e intente de nuevo.
+
+Teclas: `c` cambia a la siguiente cámara conectada, `g` alterna entre enviar al modelo la imagen en grises (como en el entrenamiento) o a color, y `q` sale.
 
 ## Configuración
 
@@ -117,6 +130,7 @@ Los parámetros están en `config.py`. Todos, salvo `CLASS_NAMES`, se pueden cam
 |--------------------------|-------------------|-----------------------------------------------------------|
 | `WEIGHTS_PATH`           | `weights.pt`      | Ruta a los pesos del modelo                               |
 | `INPUT_SIZE`             | `640`             | Tamaño (estirado) de la imagen que recibe el modelo       |
+| `GRAYSCALE`              | `1`               | `1` envía los cuadros al modelo en escala de grises, como las imágenes con que se entrenó; `0` los envía a color (solo para comparar) |
 | `CONFIDENCE_THRESHOLD`   | `0.6`             | Confianza mínima para aceptar una detección               |
 | `DETECTION_HISTORY_SIZE` | `5`               | Número de cuadros usados para suavizar la predicción      |
 | `HOST`                   | `0.0.0.0`         | Dirección en la que escucha el servidor                   |

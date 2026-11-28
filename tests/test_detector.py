@@ -24,8 +24,10 @@ class FakeModel:
         self.rows = rows
         self.received_shape = None
 
-    def predict(self, frame, device=None, verbose=True):
+    def predict(self, frame, device=None, verbose=True, **kwargs):
         self.received_shape = frame.shape
+        self.received_frame = frame
+        self.received_kwargs = kwargs
 
         class Boxes:
             data = FakeTensor(self.rows)
@@ -56,6 +58,40 @@ def test_detect_devuelve_cajas_en_coordenadas_del_cuadro_original():
         'x1': 640, 'y1': 240, 'x2': 1280, 'y2': 480,
         'class': 2, 'label': 'Paso 3', 'confidence': pytest.approx(0.9),
     }]
+
+
+def color_frame():
+    frame = np.zeros((480, 640, 3), np.uint8)
+    frame[..., 2] = 200  # rojo en BGR
+    return frame
+
+
+def test_detect_envia_el_cuadro_en_grises_con_tres_canales():
+    model = FakeModel([])
+    detector.detect(model, color_frame(), grayscale=True)
+    sent = model.received_frame
+    assert sent.shape == (config.INPUT_SIZE, config.INPUT_SIZE, 3)
+    assert np.array_equal(sent[..., 0], sent[..., 1])
+    assert np.array_equal(sent[..., 1], sent[..., 2])
+
+
+def test_detect_sin_grises_conserva_el_color():
+    model = FakeModel([])
+    detector.detect(model, color_frame(), grayscale=False)
+    assert not np.array_equal(model.received_frame[..., 0], model.received_frame[..., 2])
+
+
+def test_detect_pasa_la_confianza_minima_solo_si_se_indica():
+    model = FakeModel([])
+    detector.detect(model, color_frame())
+    assert model.received_kwargs == {}
+    detector.detect(model, color_frame(), conf=0.05)
+    assert model.received_kwargs == {'conf': 0.05}
+
+
+def test_confidence_per_class_toma_la_mayor_de_cada_clase():
+    boxes = [box(5, 0.7), box(5, 0.9), box(0, 0.3), box(99, 0.8)]
+    assert detector.confidence_per_class(boxes) == [0.3, 0, 0, 0, 0, 0.9]
 
 
 def test_detect_sin_cajas():

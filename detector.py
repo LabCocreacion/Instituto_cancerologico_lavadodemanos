@@ -23,16 +23,34 @@ def class_label(class_id):
     return f"Class {class_id}"
 
 
-def detect(model, frame, device=None, verbose=True):
+def preprocess(frame, grayscale=None):
+    """Prepara un cuadro BGR igual que las imágenes del entrenamiento.
+
+    Lo estira a INPUT_SIZE x INPUT_SIZE y, si grayscale es verdadero, lo pasa a escala
+    de grises conservando 3 canales (el modelo espera 3 canales).
+    """
+    if grayscale is None:
+        grayscale = config.GRAYSCALE
+    input_frame = cv2.resize(frame, (config.INPUT_SIZE, config.INPUT_SIZE))
+    if grayscale:
+        gray = cv2.cvtColor(input_frame, cv2.COLOR_BGR2GRAY)
+        input_frame = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    return input_frame
+
+
+def detect(model, frame, device=None, verbose=True, grayscale=None, conf=None):
     """Ejecuta el modelo sobre un cuadro BGR.
 
-    El cuadro se estira a INPUT_SIZE x INPUT_SIZE (igual que en el entrenamiento)
-    y las cajas se devuelven en coordenadas del cuadro original.
+    El cuadro se prepara con preprocess() y las cajas se devuelven en coordenadas
+    del cuadro original.
     verbose (por defecto) imprime en consola lo que detecta el modelo en cada cuadro.
+    conf es la confianza mínima de las cajas que devuelve el modelo (None = la de
+    ultralytics, 0.25); un valor bajo sirve para diagnosticar qué otros pasos considera.
     """
     height, width = frame.shape[:2]
-    input_frame = cv2.resize(frame, (config.INPUT_SIZE, config.INPUT_SIZE))
-    result = model.predict(input_frame, device=device, verbose=verbose)[0]
+    input_frame = preprocess(frame, grayscale)
+    kwargs = {} if conf is None else {'conf': conf}
+    result = model.predict(input_frame, device=device, verbose=verbose, **kwargs)[0]
 
     scale = np.array([width / config.INPUT_SIZE, height / config.INPUT_SIZE] * 2)
     boxes = []
@@ -46,6 +64,17 @@ def detect(model, frame, device=None, verbose=True):
             'confidence': float(conf),
         })
     return boxes
+
+
+def confidence_per_class(boxes, num_classes=None):
+    """Mayor confianza de cada clase en un cuadro (0 si la clase no aparece)."""
+    if num_classes is None:
+        num_classes = len(config.CLASS_NAMES)
+    scores = [0.0] * num_classes
+    for box in boxes:
+        if 0 <= box['class'] < num_classes:
+            scores[box['class']] = max(scores[box['class']], box['confidence'])
+    return scores
 
 
 def draw_boxes(frame, boxes):
