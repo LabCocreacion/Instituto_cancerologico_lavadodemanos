@@ -1,4 +1,6 @@
 """Pruebas de detector.py que no requieren cámara ni cargar el modelo real."""
+import os
+
 import numpy as np
 import pytest
 
@@ -46,18 +48,31 @@ def box(class_id, confidence):
 
 def test_detect_estira_el_cuadro_al_tamano_de_entrada():
     model = FakeModel([])
-    detector.detect(model, np.zeros((480, 640, 3), np.uint8))
+    detector.detect(model, np.zeros((480, 640, 3), np.uint8), stretch=True)
     assert model.received_shape[:2] == (config.INPUT_SIZE, config.INPUT_SIZE)
 
 
 def test_detect_devuelve_cajas_en_coordenadas_del_cuadro_original():
     # Caja en la esquina inferior derecha del cuadro de 640x640 que recibe el modelo
     model = FakeModel([[320, 320, 640, 640, 0.9, 2]])
-    boxes = detector.detect(model, np.zeros((480, 1280, 3), np.uint8))
+    boxes = detector.detect(model, np.zeros((480, 1280, 3), np.uint8), stretch=True)
     assert boxes == [{
         'x1': 640, 'y1': 240, 'x2': 1280, 'y2': 480,
         'class': 2, 'label': 'Paso 3', 'confidence': pytest.approx(0.9),
     }]
+
+
+def test_detect_sin_estirar_conserva_el_cuadro_y_sus_coordenadas():
+    model = FakeModel([[100, 50, 200, 150, 0.9, 0]])
+    boxes = detector.detect(model, np.zeros((480, 1280, 3), np.uint8), stretch=False)
+    assert model.received_shape[:2] == (480, 1280)
+    assert model.received_kwargs == {'imgsz': config.INPUT_SIZE}
+    assert (boxes[0]['x1'], boxes[0]['y1'], boxes[0]['x2'], boxes[0]['y2']) == (100, 50, 200, 150)
+
+
+@pytest.mark.skipif('STRETCH_INPUT' in os.environ, reason="STRETCH_INPUT definido en el entorno")
+def test_por_defecto_no_estira_porque_weights_pt_se_entreno_sin_deformar():
+    assert config.STRETCH_INPUT is False
 
 
 def color_frame():
@@ -70,7 +85,7 @@ def test_detect_envia_el_cuadro_en_grises_con_tres_canales():
     model = FakeModel([])
     detector.detect(model, color_frame(), grayscale=True)
     sent = model.received_frame
-    assert sent.shape == (config.INPUT_SIZE, config.INPUT_SIZE, 3)
+    assert sent.shape == color_frame().shape
     assert np.array_equal(sent[..., 0], sent[..., 1])
     assert np.array_equal(sent[..., 1], sent[..., 2])
 
@@ -84,9 +99,9 @@ def test_detect_sin_grises_conserva_el_color():
 def test_detect_pasa_la_confianza_minima_solo_si_se_indica():
     model = FakeModel([])
     detector.detect(model, color_frame())
-    assert model.received_kwargs == {}
+    assert 'conf' not in model.received_kwargs
     detector.detect(model, color_frame(), conf=0.05)
-    assert model.received_kwargs == {'conf': 0.05}
+    assert model.received_kwargs['conf'] == 0.05
 
 
 def test_confidence_per_class_toma_la_mayor_de_cada_clase():

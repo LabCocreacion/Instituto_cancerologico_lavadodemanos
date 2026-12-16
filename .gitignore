@@ -55,6 +55,8 @@ desktop.ini
 # --- Salidas generadas por el modelo / Ultralytics ---
 runs/
 diagnostico/
+# Datasets: PSKUS y fotos del lavamanos (no se suben: pesan mucho y tienen su propia licencia)
+datasets/
 output*.mp4
 output*.avi
 # Pesos descargados automáticamente por Ultralytics (el modelo propio es weights.pt)
