@@ -54,6 +54,7 @@ desktop.ini
 
 # --- Salidas generadas por el modelo / Ultralytics ---
 runs/
+diagnostico/
 output*.mp4
 output*.avi
 # Pesos descargados automáticamente por Ultralytics (el modelo propio es weights.pt)
