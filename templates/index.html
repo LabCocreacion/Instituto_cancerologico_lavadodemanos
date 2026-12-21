@@ -4,16 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detección de Lavado de Manos</title>
-    <link
-        href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css"
-        rel="stylesheet"
-    />
-    <script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
-    <script
-        src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"
-    ></script>
-    <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
-    <script src="https://cdn.socket.io/4.4.1/socket.io.min.js"></script>
+    <!-- Copias locales: la aplicación debe funcionar sin internet -->
+    <link href="/static/vendor/tailwind.min.css" rel="stylesheet" />
+    <script src="/static/vendor/react.production.min.js"></script>
+    <script src="/static/vendor/react-dom.production.min.js"></script>
+    <script src="/static/vendor/babel.min.js"></script>
+    <script src="/static/vendor/socket.io.min.js"></script>
     <style>
         .step-active {
             transform: scale(1.1);

@@ -65,6 +65,7 @@ Navegador (React)  ──frame base64──▶  Flask + Socket.IO  ──▶  YO
 │   └── index.html       # Página principal
 ├── static/
 │   ├── js/app.js        # Interfaz en React (captura de cámara y progreso)
+│   ├── vendor/          # React 17.0.2, Babel 6.26.0, Socket.IO 4.4.1 y Tailwind 2.2.19 (copias locales, para funcionar sin internet)
 │   └── images/          # Ilustraciones de los pasos 1 a 6
 ├── imagenes/            # Gráficas de entrenamiento usadas en este README
 └── INC1.pdf             # Informe técnico del proyecto
