@@ -20,6 +20,7 @@ https://github.com/user-attachments/assets/9d6c0db9-fd37-438b-b22e-68a6f4005ff8
 - [Pruebas](#pruebas)
 - [Ejecutable para Ubuntu](#ejecutable-para-ubuntu)
 - [Modelo](#modelo)
+- [Reentrenar el modelo](#reentrenar-el-modelo)
 - [Licencia](#licencia)
 - [Referencias](#referencias)
 
@@ -48,10 +49,17 @@ Navegador (React)  ──frame base64──▶  Flask + Socket.IO  ──▶  YO
 ├── weights.pt           # Pesos del modelo YOLOv8 entrenado
 ├── requirements.txt     # Dependencias de Python
 ├── requirements-dev.txt # Dependencias para desarrollo (pytest)
+├── requirements-train.txt # Dependencias para preparar el dataset (MediaPipe)
 ├── scripts/
-│   └── demo_webcam.py   # Demo local con la webcam (OpenCV), sin interfaz web
-├── tests/
-│   └── test_detector.py # Pruebas automáticas (no requieren cámara)
+│   ├── demo_webcam.py   # Demo local con la webcam (OpenCV), sin interfaz web
+│   ├── diagnostico.py   # Registro del modo diagnóstico de la demo
+│   └── evaluar_cuadros.py # Evalúa el modelo con las imágenes guardadas en diagnóstico
+├── training/
+│   ├── prepare_dataset.py # Convierte los videos de PSKUS al formato YOLOv8
+│   ├── prepare_lavamanos.py # Prepara fotos y videos del lavamanos real para afinar el modelo
+│   ├── check_dataset.py # Revisa el dataset preparado antes de entrenar
+│   └── train.py         # Entrena un nuevo modelo (ver "Reentrenar el modelo")
+├── tests/               # Pruebas automáticas (no requieren cámara)
 ├── packaging/linux/     # Generación del ejecutable para Ubuntu (ver "Ejecutable para Ubuntu")
 ├── templates/
 │   └── index.html       # Página principal
@@ -129,7 +137,8 @@ Los parámetros están en `config.py`. Todos, salvo `CLASS_NAMES`, se pueden cam
 | Variable                 | Valor por defecto | Descripción                                               |
 |--------------------------|-------------------|-----------------------------------------------------------|
 | `WEIGHTS_PATH`           | `weights.pt`      | Ruta a los pesos del modelo                               |
-| `INPUT_SIZE`             | `640`             | Tamaño (estirado) de la imagen que recibe el modelo       |
+| `INPUT_SIZE`             | `640`             | Tamaño de la imagen que recibe el modelo                  |
+| `STRETCH_INPUT`          | `0`               | `0` escala el cuadro sin deformarlo, como lo ven `weights.pt` y los modelos de `training/train.py`; `1` lo estira a `INPUT_SIZE`×`INPUT_SIZE` (solo para el modelo anterior) |
 | `GRAYSCALE`              | `1`               | `1` envía los cuadros al modelo en escala de grises, como las imágenes con que se entrenó; `0` los envía a color (solo para comparar) |
 | `CONFIDENCE_THRESHOLD`   | `0.6`             | Confianza mínima para aceptar una detección               |
 | `DETECTION_HISTORY_SIZE` | `5`               | Número de cuadros usados para suavizar la predicción      |
@@ -249,13 +258,13 @@ Si el ícono del escritorio no abre, haga clic derecho sobre él → **Permitir 
 
 ## Modelo
 
-El modelo es un detector con arquitectura **YOLOv8** de tamaño *nano* (~3.0 millones de parámetros), entrenado en **Roboflow** con PyTorch durante 300 épocas, a 640 px y sin pesos preentrenados. Los pesos están en `weights.pt` en la raíz del repositorio.
+`weights.pt` es un detector **YOLOv8** *nano* (~3,0 millones de parámetros, 640 px) entrenado en dos etapas: primero con los videos de PSKUS y después afinado con fotos y videos del lavamanos donde está el prototipo. El proceso está en "Reentrenar el modelo" y los resultados, en su paso 6.
 
-> **Nota sobre la arquitectura:** el informe `INC1.pdf` menciona YOLO V11, pero el modelo de `weights.pt` corresponde a YOLOv8. Tiene los bloques `C2f`/`SPPF` de YOLOv8 y no los `C3k2`/`C2PSA` propios de YOLO11, y fue guardado con ultralytics 8.2.0, versión anterior a YOLO11. Pasar a YOLO11 requiere volver a entrenar con el mismo conjunto de datos.
+> **Limitación conocida:** el material del lavamanos es de una sola persona y pocas sesiones. Falta comprobar el modelo en el sitio con varias personas. La cámara debe ir **encima del lavamanos**, como en las imágenes de entrenamiento.
 
 ### Métricas
 
-Valores del conjunto de validación, guardados en `weights.pt`:
+Valores de su conjunto de validación:
 
 | Métrica   | Valor  |
 |-----------|--------|
@@ -268,6 +277,7 @@ Valores del conjunto de validación, guardados en `weights.pt`:
 
 ### Conjunto de datos
 
+- **Fuente:** cuadros de los videos de [PSKUS](https://zenodo.org/records/4537209) (ver "Datos de entrenamiento" en Referencias)
 - **Imágenes originales:** 2,975
 - **Imágenes tras aumentación:** 7,788
 - **División:** 80 % entrenamiento · 10 % validación · 10 % prueba
@@ -295,6 +305,126 @@ Valores del conjunto de validación, guardados en `weights.pt`:
 
 El mAP mejora rápidamente en las primeras épocas, supera el 90 % hacia la época 20 y sigue subiendo de forma gradual hasta llegar a 99.3 % al final del entrenamiento.
 
+
+## Reentrenar el modelo
+
+Se entrena un nuevo detector YOLOv8 con el conjunto de datos del modelo original, [PSKUS](https://zenodo.org/records/4537209) (licencia CC BY-SA 4.0), con un entrenamiento pensado para generalizar:
+
+- divide los datos **por video** (o deja una **cámara completa** para la prueba), para que validación y prueba usen lavados y lavamanos que el modelo no vio;
+- parte de pesos preentrenados (`yolov8n.pt`) en lugar de entrenar desde cero;
+- activa aumentaciones que el original desactivó: espejo horizontal, brillo, mosaico, escala y traslación.
+
+> **Ubicación de la cámara:** los videos de PSKUS se grabaron con cámaras fijas **sobre los lavamanos** de un hospital, con agua y jabón. La cámara del prototipo debe montarse igual, y las pruebas (incluido el modo diagnóstico) deben hacerse en ese montaje.
+
+### 1. Descargar el conjunto de datos
+
+PSKUS tiene 3.185 videos de personal médico del Pauls Stradins Clinical University Hospital (Letonia), grabados con 6 cámaras (`camera100` a `camera105`) y anotados cuadro por cuadro por uno o más anotadores. Pesa ~18 GB repartidos en 11 zips; no hace falta descargarlos todos. Estos cuatro cubren las 6 cámaras (~5,5 GB):
+
+| Zip | Tamaño | Cámaras |
+|---|---|---|
+| `DataSet4.zip` | 112 MB | camera104 |
+| `DataSet1.zip` | 583 MB | camera101, camera102 |
+| `DataSet11.zip` | 1,1 GB | camera103 |
+| `DataSet6.zip` | 3,7 GB | camera100, camera105 |
+
+```powershell
+New-Item -ItemType Directory -Force datasets\pskus\zips
+curl.exe -L -C - -o datasets\pskus\zips\DataSet4.zip "https://zenodo.org/api/records/4537209/files/DataSet4.zip/content"
+Expand-Archive datasets\pskus\zips\DataSet4.zip -DestinationPath datasets\pskus
+```
+
+Repita las dos últimas líneas con cada zip (`-C -` reanuda una descarga interrumpida). Debe quedar `datasets/pskus/DataSet4/Videos/*.mp4` y `datasets/pskus/DataSet4/Annotations/Annotator1/*.csv`. La carpeta `datasets/` no se sube al repositorio.
+
+### 2. Preparar y revisar el conjunto de datos
+
+La preparación usa MediaPipe, que no necesita la aplicación; instálelo en el entorno virtual:
+
+```bash
+pip install -r requirements-train.txt
+python training/prepare_dataset.py datasets/pskus datasets/pskus_prep
+python training/check_dataset.py datasets/pskus_prep/data.yaml
+```
+
+PSKUS anota qué paso ocurre en cada cuadro, pero no trae cajas. `prepare_dataset.py` crea `datasets/pskus_prep/` en formato YOLOv8 sin modificar los videos:
+
+- toma los cuadros de los pasos 1 a 6 en que **todos los anotadores coinciden**, uno cada medio segundo (`--cada`) y lejos de los cambios de paso (`--margen`); descarta "otro movimiento" (código 0) y "cerrar el grifo" (código 7);
+- pone una caja que rodea las manos, calculada con [MediaPipe Hands](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker). La primera vez descarga su modelo (~8 MB) en `datasets/modelos/`. El paso de la caja sale de la anotación de PSKUS; los cuadros en que MediaPipe no encuentra manos se descartan (en cámaras lejanas, como `camera104`, cerca de la mitad). El modelo heredado no sirve para esto: casi no detecta manos en los videos de PSKUS;
+- reparte videos completos: ~80 % entrenamiento, ~10 % validación y ~10 % prueba;
+- convierte las imágenes a escala de grises, igual que la aplicación procesa los cuadros (`GRAYSCALE=1`). Con `--color` las deja a color; en ese caso use `GRAYSCALE=0` en la aplicación con el modelo nuevo;
+- guarda en `datasets/pskus_prep/revision/` mosaicos con una muestra de cajas y pasos. **Revíselos antes de entrenar:** si muchas cajas no rodean las manos, suba `--conf-cajas` (por defecto 0,3).
+
+`check_dataset.py` verifica que las clases sean `step_1` … `step_6` en ese orden (la aplicación asigna los pasos por posición), cuenta imágenes por clase, indica si están en escala de grises y avisa si cuadros de un mismo video quedaron a la vez en entrenamiento y en validación o prueba.
+
+Para estimar cómo funcionará el modelo con un lavamanos que nunca vio, `--camara-prueba` deja una cámara completa solo para la prueba:
+
+```bash
+python training/prepare_dataset.py datasets/pskus datasets/pskus_sin_104 --camara-prueba camera104
+python training/train.py --data datasets/pskus_sin_104/data.yaml --name lavado_manos_sin_104
+```
+
+Esa es la cifra comparable con la precisión que informó el modelo original.
+
+### 3. Usar la GPU (recomendado)
+
+El entrenamiento en CPU puede tardar muchas horas. Con una GPU NVIDIA, instale en el entorno virtual el PyTorch con CUDA que indica el selector de [pytorch.org](https://pytorch.org/get-started/locally/) (*Stable*, *Windows* o *Linux*, *Pip*, la versión de *CUDA* más alta disponible) y compruebe que detecta la GPU:
+
+```powershell
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+Alternativa sin GPU local: ejecutar los mismos comandos en Google Colab con una GPU.
+
+### 4. Entrenar
+
+```bash
+python training/train.py
+```
+
+Usa `datasets/pskus_prep/data.yaml`. Por defecto: 100 épocas (se detiene antes si no mejora en 30), lote de 16 imágenes y 640 px. Con una GPU de 4 GB, si aparece un error de memoria use `--batch 8`. Al terminar, evalúa el modelo en la partición de prueba y muestra la ruta de los pesos, por ejemplo `runs/detect/lavado_manos/weights/best.pt`. La carpeta `runs/` no se sube al repositorio.
+
+### 5. Comparar con el modelo actual antes de reemplazarlo
+
+Las métricas de prueba vienen del mismo conjunto de datos; la prueba que importa es con la cámara montada sobre un lavamanos real. Haga el modo diagnóstico de la demo con ambos modelos, sin reemplazar `weights.pt`:
+
+```powershell
+python scripts/demo_webcam.py --camara 1 --diagnostico
+$env:WEIGHTS_PATH = "runs\detect\lavado_manos\weights\best.pt"; python scripts/demo_webcam.py --camara 1 --diagnostico
+```
+
+Ambos usan el valor por defecto `STRETCH_INPUT=0`: se entrenaron con las imágenes sin deformar y, estiradas, aciertan menos (en la prueba con PSKUS, 74 % frente a 81 % de los cuadros).
+
+Si la matriz de confusión del modelo nuevo es mejor, copie `best.pt` sobre `weights.pt`.
+
+### 6. Afinar con fotos y videos del lavamanos real
+
+PSKUS se grabó en otros lavamanos. Para que el modelo reconozca mejor los pasos en el lavamanos donde se va a usar, se afina con material grabado ahí, con la cámara en la misma posición:
+
+- Un video por paso, llamado `Step_<N>` (por ejemplo `Step_3.MOV`), con las manos haciendo solo ese paso durante unos 15 segundos.
+- Fotos de cada paso, llamadas `Step_<N>...` (`Step_3_.HEIC`, `Step_3__.HEIC`, ...).
+- Fotos del lavamanos vacío, con cualquier otro nombre (`lavamanos_1.HEIC`, ...). Enseñan al modelo que sin manos no hay paso.
+
+```powershell
+python training/prepare_lavamanos.py "C:\ruta\entrenamiento lavamanos"
+python training/train.py --data datasets/lavamanos_mezcla/data.yaml --model runs/detect/lavado_manos_pskus_completo/weights/best.pt --epochs 40 --patience 15 --batch 8 --lr0 0.002 --name lavamanos_afinado
+```
+
+`prepare_lavamanos.py` toma un cuadro cada 0,2 s de cada video (sin el primer medio segundo ni el último segundo y medio), pone las cajas con MediaPipe y divide cada video en el tiempo: 70 % entrenamiento, 15 % validación y 15 % prueba. Revise las cajas en `datasets/lavamanos_prep/revision/`. Luego crea `datasets/lavamanos_mezcla/`, con el entrenamiento del lavamanos repetido 5 veces más 4.000 imágenes de PSKUS, para que el modelo no olvide lo aprendido de otras personas y lavamanos. La prueba de la mezcla es solo del lavamanos.
+
+Si se graban más videos (otras personas, otra luz), basta con agregarlos a la carpeta y repetir los dos comandos.
+
+Si el entrenamiento se queda detenido o aparece `Couldn't open shared file mapping ... error code: <1455>`, Windows se quedó sin memoria virtual: use `--workers 2` (o agrande el archivo de paginación).
+
+Resultado del primer afinado, el modelo que hoy está en `weights.pt` (diciembre de 2026: un video y unas fotos por paso de una persona, más 46 fotos del lavamanos vacío; 39 épocas, 57 min en una RTX 2050):
+
+| Prueba | Modelo PSKUS | Modelo afinado |
+|---|---|---|
+| Lavamanos, mAP50 | 66,2 % | 93,6 % |
+| Lavamanos, cuadros con el paso correcto sobre 0,6 | 32/58 (paso 3: 0/9) | 56/58 (paso 3: 9/9) |
+| Lavamanos vacío con un paso falso | 0/5 | 0/5 |
+| PSKUS, mAP50 | 89,3 % | 87,0 % |
+
+La prueba del lavamanos son los últimos segundos de los mismos videos (misma persona y misma sesión), así que es optimista: la comprobación real es lavarse las manos frente a la cámara.
+
 ## Licencia
 
 Este software fue desarrollado por Tomás Barón, Samuel Ramírez, Giovanni Moreno y Santiago Toledo-Cortés, de la Facultad de Ingeniería de la Universidad de La Sabana, y se otorga al Instituto Nacional de Cancerología un derecho de uso exclusivo. El software no puede ser redistribuido, modificado ni utilizado por terceros sin el consentimiento expreso de los desarrolladores. Cualquier otra entidad interesada en usar esta tecnología debe contactar a Santiago Toledo-Cortés (santiagotoco@unisabana.edu.co).
@@ -303,5 +433,6 @@ Este software fue desarrollado por Tomás Barón, Samuel Ramírez, Giovanni More
 
 - [Roboflow](https://roboflow.com/)
 - [Ultralytics](https://www.ultralytics.com/)
+- [MediaPipe](https://ai.google.dev/edge/mediapipe)
 - [PyTorch](https://pytorch.org/)
 - [Flask-SocketIO](https://flask-socketio.readthedocs.io/)

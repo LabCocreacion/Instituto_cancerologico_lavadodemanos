@@ -1,0 +1,7 @@
+-r requirements.txt
+
+# Preparación del dataset PSKUS (cajas de las manos)
+mediapipe>=0.10.30
+
+# Fotos HEIC del iPhone (training/prepare_lavamanos.py)
+pillow-heif>=0.18

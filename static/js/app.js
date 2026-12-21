@@ -272,7 +272,7 @@ const HandWashingApp = () => {
    
     // Toggle between original and processed view
     const toggleView = () => {
-        setShowProcessedImage(!showProcessedImage);
+        setShowProcessedImage(prev => !prev);
     };
    
     return (
@@ -288,20 +288,23 @@ const HandWashingApp = () => {
                     <div className="relative bg-white rounded-lg shadow-lg overflow-hidden">
                         {/* Video display */}
                         <div className="relative">
-                            {/* Show either the camera feed or the processed image based on state */}
-                            {showProcessedImage && processedImage ? (
+                            {/* El video siempre queda montado y visible: de él se toman los cuadros
+                                que se envían al servidor. Si se desmontara al ver las detecciones,
+                                dejarían de enviarse y la imagen quedaría congelada; si se ocultara
+                                (display: none), el navegador enviaría menos cuadros. La imagen con
+                                las detecciones se pone encima. */}
+                            <video
+                                ref={videoRef}
+                                className="w-full h-auto"
+                                muted
+                                playsInline
+                            ></video>
+                            {showProcessedImage && processedImage && (
                                 <img
                                     src={processedImage}
-                                    className="w-full h-auto"
+                                    className="absolute inset-0 w-full h-full"
                                     alt="Processed feed with bounding boxes"
                                 />
-                            ) : (
-                                <video
-                                    ref={videoRef}
-                                    className="w-full h-auto"
-                                    muted
-                                    playsInline
-                                ></video>
                             )}
                            
                             <canvas
@@ -312,7 +315,7 @@ const HandWashingApp = () => {
                             {/* Toggle view button */}
                             <button
                                 onClick={toggleView}
-                                className="absolute top-4 left-4 bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
+                                className="absolute top-4 left-4 z-20 bg-blue-600 text-white px-3 py-1 rounded-md text-sm"
                             >
                                 {showProcessedImage ? "Ver cámara" : "Ver detecciones"}
                             </button>
